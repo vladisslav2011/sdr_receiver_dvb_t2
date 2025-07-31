@@ -175,6 +175,8 @@ bool p1_symbol::execute(bool _gain_changed, float _level_detect,
 
     }
 
+    if(p1_decoded)
+        std::cout<<"d="<<idx_in-_consume<<" "<<P1_LEN<<"\n";
     _consume = idx_in;
 
     return p1_detect;

@@ -100,6 +100,7 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
 {
     complex* ofdm_cell = &_ofdm_cell[left_nulls];
     complex est_pilot;
+    complex pilot;
     float angle = 0.0f;
     float delta_angle = 0.0f;
     float angle_est = 0.0f;
@@ -164,20 +165,18 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
         case SCATTERED_CARRIER:
             if(i==half_total)
                 continue;
-            est_pilot = cell * pilot_refer;
-            *sum_pilot += est_pilot;
-            angle = atan2_approx(est_pilot.imag(), est_pilot.real());
+            pilot = cell * pilot_refer;
+            *sum_pilot += pilot;
+            dif_angle = atan2_approx(pilot * std::conj(est_pilot));
+            angle = angle_est + dif_angle;
 
-            dif_angle = angle - angle_est;
-            if(dif_angle > M_PIf32) dif_angle = M_PIf32 * 2.0f - dif_angle;
-            else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            *sum_angle += (est_pilot * std::conj(prev_pilot[i])).imag();
-            prev_pilot[i] = est_pilot;
+            *sum_angle += (pilot * std::conj(prev_pilot[i])).imag();
+            prev_pilot[i] = pilot;
 
-            delta_angle = (dif_angle) / (idx_data + 1);
-            amp = sqrt(norm(cell)) / amp_pilot;
+            delta_angle = dif_angle / float(idx_data + 1);
+            amp = std::abs(cell) / amp_pilot;
             amp_pilot = amp_sp;
-            delta_amp = (amp - amp_est) / (idx_data + 1);
+            delta_amp = (amp - amp_est) / float(idx_data + 1);
             derotate = std::conj(complex(cos_lut(angle_est),sin_lut(angle_est)));
             {
                 complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle)));
@@ -191,6 +190,7 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
             idx_data = 0;
             angle_est = angle;
             amp_est = amp;
+            est_pilot = pilot;
             //Only for show
 #if 0
             est_show[len_show].real(angle);

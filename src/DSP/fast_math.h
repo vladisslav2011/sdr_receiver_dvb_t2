@@ -80,4 +80,9 @@ inline float atan2_approx(const float &_y, const float &_x)
     return r;
 }
 
+inline float atan2_approx(const std::complex<float> &c)
+{
+    return atan2_approx(c.imag(), c.real());
+}
+
 #endif // FAST_MATH_H
