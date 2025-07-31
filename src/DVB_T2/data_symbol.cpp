@@ -176,14 +176,13 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
             delta_angle = dif_angle / float(idx_data + 1);
             amp = std::abs(cell) / amp_pilot;
             amp_pilot = amp_sp;
-            delta_amp = (amp - amp_est) / float(idx_data + 1);
-            derotate = std::conj(complex(cos_lut(angle_est),sin_lut(angle_est)));
+            delta_amp = std::pow(amp_est / amp, 1.f / float(idx_data + 1));
+            derotate = std::conj(est_pilot)/(std::abs(est_pilot)*amp_est);
             {
-                complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle)));
+                const complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle))) * delta_amp;
                 for(int j = 0; j < idx_data; ++j){
-                    amp_est += delta_amp;
                     derotate *= derot_delta;
-                    deinterleaved_cell[h[d]] = buffer_cell[j] * derotate / amp_est;
+                    deinterleaved_cell[h[d]] = buffer_cell[j] * derotate;
                     ++d;
                 }
             }
