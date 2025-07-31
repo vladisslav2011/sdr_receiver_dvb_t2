@@ -83,7 +83,6 @@ void p2_symbol::execute(dvbt2_parameters &_dvbt2, bool _demod_init, int &_idx_sy
     float angle = 0.0f;
     float delta_angle = 0.0f;
     float angle_est = 0.0f;
-    float angle_est2 = 0.0f;
     float amp = 0.0f;
     float delta_amp = 0.0f;
     float amp_est = 0.0f;
@@ -166,10 +165,9 @@ void p2_symbol::execute(dvbt2_parameters &_dvbt2, bool _demod_init, int &_idx_sy
             if(abs(angle_est) > M_PIf32 * 2.0f) qDebug() << angle_est;
             idx_data = 0;
             angle_est = angle;
-            angle_est2 += dif_angle;
             amp_est = amp;
             //Only for show
-            est_data[len_est].real(angle_est2);
+            est_data[len_est].real(angle_est);
             est_data[len_est].imag(amp_est);
             ++len_est;
             // ...
