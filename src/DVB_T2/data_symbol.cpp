@@ -102,12 +102,7 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
     complex est_pilot;
     complex pilot;
     float angle = 0.0f;
-    float delta_angle = 0.0f;
-    float angle_est = 0.0f;
-    float amp = 0.0f;
-    float delta_amp = 0.0f;
     float amp_est = 0.0f;
-    float dif_angle = 0.0f;
     float sum_angle_1 = 0.0f;
     float sum_angle_2 = 0.0f;
     float * sum_angle = &sum_angle_1;
@@ -134,10 +129,9 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
     //__for first pilot______
     cell = ofdm_cell[0];
     pilot_refer = pilot_refer_idx_data_symbol[0];
-    est_pilot = cell * pilot_refer;
+    est_pilot = cell / pilot_refer;
     sum_pilot_1 += est_pilot;
-    angle_est = atan2_approx(est_pilot.imag(), est_pilot.real());
-    amp_est = sqrt(norm(cell)) / amp_pilot;
+    amp_est = std::abs(cell) / amp_pilot;
     //__ ... ______________
 
     for (int i = 1; i < k_total; ++i){
@@ -165,21 +159,16 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
         case SCATTERED_CARRIER:
             if(i==half_total)
                 continue;
-            pilot = cell * pilot_refer;
-            *sum_pilot += pilot;
-            dif_angle = atan2_approx(pilot * std::conj(est_pilot));
-            angle = angle_est + dif_angle;
+            pilot = cell / pilot_refer;
+            *sum_pilot += cell * pilot_refer;
 
             *sum_angle += (pilot * std::conj(prev_pilot[i])).imag();
             prev_pilot[i] = pilot;
 
-            delta_angle = dif_angle / float(idx_data + 1);
-            amp = std::abs(cell) / amp_pilot;
             amp_pilot = amp_sp;
-            delta_amp = std::pow(amp_est / amp, 1.f / float(idx_data + 1));
-            derotate = std::conj(est_pilot)/(std::abs(est_pilot)*amp_est);
+            derotate = std::complex(1.f,0.f) / est_pilot;
             {
-                const complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle))) * delta_amp;
+                const complex derot_delta = std::pow(est_pilot / pilot , 1.f / float(idx_data + 1));
                 for(int j = 0; j < idx_data; ++j){
                     derotate *= derot_delta;
                     deinterleaved_cell[h[d]] = buffer_cell[j] * derotate;
@@ -187,8 +176,6 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
                 }
             }
             idx_data = 0;
-            angle_est = angle;
-            amp_est = amp;
             est_pilot = pilot;
             //Only for show
 #if 0
