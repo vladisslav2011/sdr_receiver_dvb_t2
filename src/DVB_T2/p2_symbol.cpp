@@ -89,8 +89,10 @@ void p2_symbol::execute(dvbt2_parameters &_dvbt2, bool _demod_init, int &_idx_sy
     float dif_angle = 0.0f;
     float sum_angle_1 = 0.0f;
     float sum_angle_2 = 0.0f;
+    float * sum_angle = &sum_angle_1;
     complex sum_pilot_1 = {0.0f, 0.0f};
     complex sum_pilot_2 = {0.0f, 0.0f};
+    complex * sum_pilot = &sum_pilot_1;
     int idx_symbol = _idx_symbol;
     int len_est = 0;
     float* pilot_refer_idx_p2_symbol = p2_pilot_refer[idx_symbol].data();
@@ -121,7 +123,12 @@ void p2_symbol::execute(dvbt2_parameters &_dvbt2, bool _demod_init, int &_idx_sy
     ++len_est;
     //__ ... ______________
 
-    for (int i = 1; i < half_total; ++i){
+    for (int i = 1; i < k_total; ++i){
+        if(i==half_total)
+        {
+            sum_angle = &sum_angle_2;
+            sum_pilot = &sum_pilot_2;
+         }
         cell = ofdm_cell[i];
         pilot_refer = pilot_refer_idx_p2_symbol[i];
         switch (p2_carrier_map[i]){
@@ -131,14 +138,16 @@ void p2_symbol::execute(dvbt2_parameters &_dvbt2, bool _demod_init, int &_idx_sy
             break;
         case P2CARRIER_INVERTED:
         case P2CARRIER:
+            if(i==half_total)
+                continue;
             est_pilot = cell * pilot_refer;
-            sum_pilot_1 += est_pilot;
+            *sum_pilot += est_pilot;
             angle = atan2_approx(est_pilot.imag(), est_pilot.real());
 
             dif_angle = angle - angle_est;
             if(dif_angle > M_PIf32) dif_angle = M_PIf32 * 2.0f - dif_angle;
             else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            sum_angle_1 += angle;
+            *sum_angle += angle;
 
             delta_angle = (dif_angle) / (idx_data + 1);
             amp = sqrt(norm(cell)) / amp_pilot;
@@ -159,65 +168,6 @@ void p2_symbol::execute(dvbt2_parameters &_dvbt2, bool _demod_init, int &_idx_sy
             amp_est = amp;
             //Only for show
             est_data[len_est].real(angle_est);
-            est_data[len_est].imag(amp_est);
-            ++len_est;
-            // ...
-            break;
-        case  P2PAPR_CARRIER:
-            //TODO
-            //            printf(" P2PAPR_CARRIER\n");
-            break;
-        default:
-            break;
-        }
-    }
-    cell = ofdm_cell[half_total];
-    pilot_refer = pilot_refer_idx_p2_symbol[half_total];
-    est_pilot = cell * pilot_refer;
-    angle = atan2_approx(est_pilot.imag(), est_pilot.real());
-    amp = sqrt(norm(cell)) / amp_pilot;
-    //Only for show
-    est_data[len_est].real(angle);
-    est_data[len_est].imag(amp);
-    ++len_est;
-    // ...
-    for (int i = half_total + 1; i < k_total; ++i){
-        cell = ofdm_cell[i];
-        pilot_refer = pilot_refer_idx_p2_symbol[i];
-        switch (p2_carrier_map[i]){
-        case DATA_CARRIER:
-            buffer_cell[idx_data] = cell;
-            ++idx_data;
-            break;
-        case P2CARRIER_INVERTED:
-        case P2CARRIER:
-            est_pilot = cell * pilot_refer;
-            sum_pilot_2 += est_pilot;
-            angle = atan2_approx(est_pilot.imag(), est_pilot.real());
-
-            dif_angle = angle - angle_est;
-            if(dif_angle > M_PIf32) dif_angle = M_PIf32 * 2.0f - dif_angle;
-            else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            sum_angle_2 += angle;
-
-            delta_angle = (dif_angle) / (idx_data + 1);
-            amp = sqrt(norm(cell)) / amp_pilot;
-            delta_amp = (amp - amp_est) / (idx_data + 1);
-            derotate = std::conj(complex(cos_lut(angle_est),sin_lut(angle_est)));
-            {
-                complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle)));
-                for(int j = 0; j < idx_data; ++j){
-                    amp_est += delta_amp;
-                    derotate *= derot_delta;
-                    deinterleaved_cell[h[d]] = buffer_cell[j] * derotate / amp_est;
-                    ++d;
-                }
-            }
-            idx_data = 0;
-            angle_est = angle;
-            amp_est = amp;
-            //Only for show
-            est_data[len_est].real(angle);
             est_data[len_est].imag(amp_est);
             ++len_est;
             // ...

@@ -86,8 +86,10 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
     float dif_angle = 0.0f;
     float sum_angle_1 = 0.0f;
     float sum_angle_2 = 0.0f;
+    float * sum_angle = &sum_angle_1;
     complex sum_pilot_1 = {0.0f, 0.0f};
     complex sum_pilot_2 = {0.0f, 0.0f};
+    complex * sum_pilot = &sum_pilot_1;
 #if 0
     int len_show = 0;
 #endif
@@ -118,7 +120,12 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
     amp_est = sqrt(norm(cell)) / amp_pilot;
     //__ ... ______________
 
-    for (int i = 1; i < half_total; ++i){
+    for (int i = 1; i < k_total; ++i){
+        if(i==half_total)
+        {
+            sum_angle = &sum_angle_2;
+            sum_pilot = &sum_pilot_2;
+         }
         cell = ofdm_cell[i];
         pilot_refer = fc_pilot_refer[i];
         switch (fc_carrier_map[i]){
@@ -128,14 +135,16 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
             break;
         case SCATTERED_CARRIER_INVERTED:
         case SCATTERED_CARRIER:
+            if(i==half_total)
+                continue;
             est_pilot = cell * pilot_refer;
-            sum_pilot_1 += est_pilot;
+            *sum_pilot += est_pilot;
             angle = atan2_approx(est_pilot.imag(), est_pilot.real());
 
             dif_angle = angle - angle_est;
             if(dif_angle > M_PIf32 ) dif_angle = M_PIf32 * 2.0f - dif_angle;
             else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            sum_angle_1 += angle;
+            *sum_angle += angle;
 
             delta_angle = (dif_angle) / (idx_data + 1);
             amp = sqrt(norm(cell)) / amp_pilot;
@@ -170,85 +179,6 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
         }
     }
 
-    cell = ofdm_cell[half_total];
-    pilot_refer = fc_pilot_refer[half_total];
-    switch (fc_carrier_map[half_total]){
-    case DATA_CARRIER:
-        buffer_cell[idx_data] = cell;
-        ++idx_data;
-        break;
-    case SCATTERED_CARRIER_INVERTED:
-    case SCATTERED_CARRIER:
-        est_pilot = cell * pilot_refer;
-        angle = atan2_approx(est_pilot.imag(), est_pilot.real());
-        amp = sqrt(norm(cell)) / amp_pilot;
-        //Only for show
-#if 0
-        est_show[len_show].real(angle);
-        est_show[len_show].imag(amp);
-        ++len_show;
-#endif
-        // ...
-        break;
-    case TRPAPR_CARRIER:
-        //TODO
-        //printf("TRPAPR_CARRIER\n");
-        break;
-    default:
-        break;
-    }
-
-    for (int i = half_total + 1; i < k_total; ++i){
-        cell = ofdm_cell[i];
-        pilot_refer = fc_pilot_refer[i];
-        switch (fc_carrier_map[i]){
-        case DATA_CARRIER:
-            buffer_cell[idx_data] = cell;
-            ++idx_data;
-            break;
-        case SCATTERED_CARRIER_INVERTED:
-        case SCATTERED_CARRIER:
-            est_pilot = cell * pilot_refer;
-            sum_pilot_2 += est_pilot;
-            angle = atan2_approx(est_pilot.imag(), est_pilot.real());
-
-            dif_angle = angle - angle_est;
-            if(dif_angle > M_PIf32) dif_angle = M_PIf32 * 2.0f - dif_angle;
-            else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            sum_angle_2 += angle;
-
-            delta_angle = (dif_angle) / (idx_data + 1);
-            amp = sqrt(norm(cell)) / amp_pilot;
-            delta_amp = (amp - amp_est) / (idx_data + 1);
-            derotate = std::conj(complex(cos_lut(angle_est),sin_lut(angle_est)));
-            {
-                complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle)));
-                for(int j = 0; j < idx_data; ++j){
-                    amp_est += delta_amp;
-                    derotate *= derot_delta;
-                    deinterleaved_cell[h[d]] = buffer_cell[j] * derotate / amp_est;
-                    ++d;
-                }
-            }
-            idx_data = 0;
-            angle_est = angle;
-            amp_est = amp;
-            //Only for show
-#if 0
-            est_show[len_show].real(angle);
-            est_show[len_show].imag(amp);
-            ++len_show;
-#endif
-            // ...
-            break;
-        case TRPAPR_CARRIER:
-            //TODO
-            //printf("TRPAPR_CARRIER\n");
-            break;
-        default:
-            break;
-        }
-    }
     float ph_1 = atan2_approx(sum_pilot_1.imag(), sum_pilot_1.real());
     float ph_2 = atan2_approx(sum_pilot_2.imag(), sum_pilot_2.real());
 

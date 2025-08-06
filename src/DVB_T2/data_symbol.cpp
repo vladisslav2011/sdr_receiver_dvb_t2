@@ -109,8 +109,10 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
     float dif_angle = 0.0f;
     float sum_angle_1 = 0.0f;
     float sum_angle_2 = 0.0f;
+    float * sum_angle = &sum_angle_1;
     complex sum_pilot_1 = {0.0f, 0.0f};
     complex sum_pilot_2 = {0.0f, 0.0f};
+    complex * sum_pilot = &sum_pilot_1;
     int idx_symbol = _idx_symbol;
     int idx_data_symbol = idx_symbol - n_p2;
     int len_show = 0;
@@ -137,7 +139,12 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
     amp_est = sqrt(norm(cell)) / amp_pilot;
     //__ ... ______________
 
-    for (int i = 1; i < half_total; ++i){
+    for (int i = 1; i < k_total; ++i){
+        if(i==half_total)
+        {
+            sum_angle = &sum_angle_2;
+            sum_pilot = &sum_pilot_2;
+         }
         cell = ofdm_cell[i];
         pilot_refer = pilot_refer_idx_data_symbol[i];
         switch (map[i]){
@@ -155,112 +162,16 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
 //            break;
         case SCATTERED_CARRIER_INVERTED:
         case SCATTERED_CARRIER:
+            if(i==half_total)
+                continue;
             est_pilot = cell * pilot_refer;
-            sum_pilot_1 += est_pilot;
+            *sum_pilot += est_pilot;
             angle = atan2_approx(est_pilot.imag(), est_pilot.real());
 
             dif_angle = angle - angle_est;
             if(dif_angle > M_PIf32) dif_angle = M_PIf32 * 2.0f - dif_angle;
             else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            sum_angle_1 += (est_pilot * std::conj(prev_pilot[i])).imag();
-            prev_pilot[i] = est_pilot;
-
-            delta_angle = (dif_angle) / (idx_data + 1);
-            amp = sqrt(norm(cell)) / amp_pilot;
-            amp_pilot = amp_sp;
-            delta_amp = (amp - amp_est) / (idx_data + 1);
-            derotate = std::conj(complex(cos_lut(angle_est),sin_lut(angle_est)));
-            {
-                complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle)));
-                for(int j = 0; j < idx_data; ++j){
-                    amp_est += delta_amp;
-                    derotate *= derot_delta;
-                    deinterleaved_cell[h[d]] = buffer_cell[j] * derotate / amp_est;
-                    ++d;
-                }
-            }
-            idx_data = 0;
-            angle_est = angle;
-            amp_est = amp;
-            //Only for show
-#if 0
-            est_show[len_show].real(angle);
-            est_show[len_show].imag(amp);
-            ++len_show;
-#endif
-            // ...
-            break;
-        case TRPAPR_CARRIER:
-            //TODO
-            //printf("TRPAPR_CARRIER\n");
-            break;
-        default:
-            break;
-        }
-    }
-    //
-    cell = ofdm_cell[half_total];
-    pilot_refer = pilot_refer_idx_data_symbol[half_total];
-    switch (map[half_total]){
-    case DATA_CARRIER:
-        buffer_cell[idx_data] = cell;
-        ++idx_data;
-        break;
-    case CONTINUAL_CARRIER:
-        amp_pilot = amp_cp;
-       [[clang::fallthrough]];//_to suppress compiler warnings:
-        //            break;
-    case CONTINUAL_CARRIER_INVERTED:
-        amp_pilot = amp_cp;
-       [[clang::fallthrough]];//_to suppress compiler warnings:
-        //            break;
-    case SCATTERED_CARRIER_INVERTED:
-    case SCATTERED_CARRIER:
-        est_pilot = cell * pilot_refer;
-        amp_pilot = amp_sp;
-        //Only for show
-#if 0
-        est_show[len_show].real(atan2_approx(est_pilot.imag(), est_pilot.real()));
-        est_show[len_show].imag(sqrt(norm(cell)) / amp_pilot);
-        ++len_show;
-#endif
-        // ...
-        break;
-    case TRPAPR_CARRIER:
-        //TODO
-        //printf("TRPAPR_CARRIER\n");
-        break;
-    default:
-        break;
-    }
-
-    int c = half_total + 1;
-    for (int i = c; i < k_total; ++i){
-        cell = ofdm_cell[i];
-        pilot_refer = pilot_refer_idx_data_symbol[i];
-        switch (map[i]){
-        case DATA_CARRIER:
-            buffer_cell[idx_data] = cell;
-            ++idx_data;
-            break;
-        case CONTINUAL_CARRIER:
-            amp_pilot = amp_cp;
-           [[clang::fallthrough]];//_to suppress compiler warnings:
-//            break;
-        case CONTINUAL_CARRIER_INVERTED:
-            amp_pilot = amp_cp;
-           [[clang::fallthrough]];//_to suppress compiler warnings:
-//            break;
-        case SCATTERED_CARRIER_INVERTED:
-        case SCATTERED_CARRIER:
-            est_pilot = cell * pilot_refer;
-            sum_pilot_2 += est_pilot;
-            angle = atan2_approx(est_pilot.imag(), est_pilot.real());
-
-            dif_angle = angle - angle_est;
-            if(dif_angle > M_PIf32) dif_angle = M_PIf32 * 2.0f - dif_angle;
-            else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            sum_angle_2 += (est_pilot * std::conj(prev_pilot[i])).imag();
+            *sum_angle += (est_pilot * std::conj(prev_pilot[i])).imag();
             prev_pilot[i] = est_pilot;
 
             delta_angle = (dif_angle) / (idx_data + 1);
