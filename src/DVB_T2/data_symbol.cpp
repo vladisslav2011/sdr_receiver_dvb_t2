@@ -101,7 +101,6 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
     complex* ofdm_cell = &_ofdm_cell[left_nulls];
     complex est_pilot;
     complex pilot;
-    float angle = 0.0f;
     float amp_est = 0.0f;
     float sum_angle_1 = 0.0f;
     float sum_angle_2 = 0.0f;
@@ -115,7 +114,6 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
     float* pilot_refer_idx_data_symbol = data_pilot_refer[idx_data_symbol].data();
     float pilot_refer;
     int* map = data_carrier_map[idx_data_symbol].data();
-    float amp_pilot = amp_sp;
     complex cell;
     complex derotate;
     int idx_data = 0;
@@ -131,7 +129,7 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
     pilot_refer = pilot_refer_idx_data_symbol[0];
     est_pilot = cell / pilot_refer;
     sum_pilot_1 += est_pilot;
-    amp_est = std::abs(cell) / amp_pilot;
+    amp_est = std::abs(cell) / amp_sp;
     //__ ... ______________
 
     for (int i = 1; i < k_total; ++i){
@@ -148,13 +146,7 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
             ++idx_data;
             break;
         case CONTINUAL_CARRIER:
-            amp_pilot = amp_cp;
-           [[clang::fallthrough]];//_to suppress compiler warnings:
-//            break;
         case CONTINUAL_CARRIER_INVERTED:
-            amp_pilot = amp_cp;
-           [[clang::fallthrough]];//_to suppress compiler warnings:
-//            break;
         case SCATTERED_CARRIER_INVERTED:
         case SCATTERED_CARRIER:
             if(i==half_total)
@@ -165,7 +157,6 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
             *sum_angle += (pilot * std::conj(prev_pilot[i])).imag();
             prev_pilot[i] = pilot;
 
-            amp_pilot = amp_sp;
             derotate = std::complex(1.f,0.f) / est_pilot;
             {
                 const complex derot_delta = std::pow(est_pilot / pilot , 1.f / float(idx_data + 1));
@@ -199,7 +190,7 @@ void data_symbol::execute(int _idx_symbol, complex* _ofdm_cell,
 
     _phase_offset = (ph_2 + ph_1);
 
-    _sample_rate_offset = (sum_angle_2 - sum_angle_1)/(n_data*amp_est*amp_est);
+    _sample_rate_offset = (sum_angle_2 - sum_angle_1)*amp_cp*amp_sp/(n_data*amp_est*amp_est);
 
     if(idx_symbol == n_p2) {
         int len = c_data;
