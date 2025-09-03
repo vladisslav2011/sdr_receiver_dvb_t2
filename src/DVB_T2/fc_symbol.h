@@ -60,6 +60,7 @@ private:
     int idx_symbol;
     int* h_even_fc;
     int* h_odd_fc;
+    std::vector<complex> prev_pilot{};
     std::vector<complex> est_show{};
     std::vector<complex> show_symbol{};
     std::vector<complex> show_data{};

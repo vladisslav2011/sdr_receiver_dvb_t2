@@ -67,6 +67,7 @@ void fc_symbol::init(dvbt2_parameters _dvbt2, pilot_generator* _pilot,
 #if 0
     est_show.resize(fft_size);
 #endif
+    prev_pilot.resize(k_total);
     show_symbol.resize(fft_size);
     show_data.resize(n_fc);
 
@@ -77,19 +78,15 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
 {
     complex* ofdm_cell = &_ofdm_cell[left_nulls];
     complex est_pilot;
-    float angle = 0.0f;
-    float delta_angle = 0.0f;
-    float angle_est = 0.0f;
-    float amp = 0.0f;
-    float delta_amp = 0.0f;
+    complex pilot;
     float amp_est = 0.0f;
-    float dif_angle = 0.0f;
     float sum_angle_1 = 0.0f;
     float sum_angle_2 = 0.0f;
     float * sum_angle = &sum_angle_1;
     complex sum_pilot_1 = {0.0f, 0.0f};
     complex sum_pilot_2 = {0.0f, 0.0f};
     complex * sum_pilot = &sum_pilot_1;
+
 #if 0
     int len_show = 0;
 #endif
@@ -110,14 +107,9 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
     //__for first pilot______
     cell = ofdm_cell[0];
     pilot_refer = fc_pilot_refer[0];
-    if(pilot_refer < 0) {
-        cell = -cell;
-        pilot_refer = -pilot_refer;
-    }
-    est_pilot = cell * pilot_refer;
+    est_pilot = cell / pilot_refer;
     sum_pilot_1 += est_pilot;
-    angle_est = atan2_approx(est_pilot.imag(), est_pilot.real());
-    amp_est = sqrt(norm(cell)) / amp_pilot;
+    amp_est = std::abs(cell) / amp_sp;
     //__ ... ______________
 
     for (int i = 1; i < k_total; ++i){
@@ -137,31 +129,22 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
         case SCATTERED_CARRIER:
             if(i==half_total)
                 continue;
-            est_pilot = cell * pilot_refer;
-            *sum_pilot += est_pilot;
-            angle = atan2_approx(est_pilot.imag(), est_pilot.real());
+            pilot = cell / pilot_refer;
+            *sum_pilot += cell * pilot_refer;
 
-            dif_angle = angle - angle_est;
-            if(dif_angle > M_PIf32 ) dif_angle = M_PIf32 * 2.0f - dif_angle;
-            else if(dif_angle < -M_PIf32) dif_angle = M_PIf32 * 2.0f + dif_angle;
-            *sum_angle += angle;
-
-            delta_angle = (dif_angle) / (idx_data + 1);
-            amp = sqrt(norm(cell)) / amp_pilot;
-            delta_amp = (amp - amp_est) / (idx_data + 1);
-            derotate = std::conj(complex(cos_lut(angle_est),sin_lut(angle_est)));
+            *sum_angle += (pilot * std::conj(prev_pilot[i])).imag();
+            prev_pilot[i] = pilot;
+            derotate = std::complex(1.f,0.f) / est_pilot;
             {
-                complex derot_delta = std::conj(complex(cos_lut(delta_angle),sin_lut(delta_angle)));
+                const complex derot_delta = std::pow(est_pilot / pilot , 1.f / float(idx_data + 1));
                 for(int j = 0; j < idx_data; ++j){
-                    amp_est += delta_amp;
                     derotate *= derot_delta;
-                    deinterleaved_cell[h[d]] = buffer_cell[j] * derotate / amp_est;
+                    deinterleaved_cell[h[d]] = buffer_cell[j] * derotate;
                     ++d;
                 }
             }
             idx_data = 0;
-            angle_est = angle;
-            amp_est = amp;
+            est_pilot = pilot;
             //Only for show
 #if 0
             est_show[len_show].real(angle);
@@ -184,7 +167,7 @@ void fc_symbol::execute(complex* _ofdm_cell, float &_sample_rate_offset, float &
 
     _phase_offset = (ph_2 + ph_1);
 
-    _sample_rate_offset = (sum_angle_2 - sum_angle_1)/* / k_total*/;
+    _sample_rate_offset = (sum_angle_2 - sum_angle_1)*amp_sp*amp_sp/(amp_est*amp_est);
 
     int len = n_fc;
     if(enabled_display)
