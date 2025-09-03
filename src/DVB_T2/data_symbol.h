@@ -49,7 +49,7 @@ private:
     int n_data;
     int fft_size;
     int half_fft_size;
-    int c_data;
+    unsigned c_data;
     int k_total;
     int half_total;
     int n_p2;
