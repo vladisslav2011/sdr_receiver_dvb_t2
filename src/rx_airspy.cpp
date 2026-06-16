@@ -9,7 +9,7 @@ rx_airspy::rx_airspy(QObject *parent) : rx_base(parent)
     GAIN_MAX = 21;
     GAIN_MIN = 0;
     blocking_start = false;
-    conv.init(2, 1.0f / (1 << 12), 0.04f, 0.02f);
+    conv.init(2, 1.0f / (1 << 13), 0.04f, 0.004f);
 }
 //-------------------------------------------------------------------------------------------
 rx_airspy::~rx_airspy()
