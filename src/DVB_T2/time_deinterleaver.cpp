@@ -275,6 +275,7 @@ void time_deinterleaver::execute()
 
     std::vector<complex> in;
     const bool shifted=fifo.shift(in);
+    int derotate = (l1_post.plp[plp_id].plp_rotation != 0) ? 1 : 0;
     mutex_in->unlock();
     if(!shifted)
         return;
@@ -299,8 +300,8 @@ void time_deinterleaver::execute()
     for (int i = 0; i < num_cells; ++i) {
         int d = idx_step_ti + idx_row_ti;
         int i_address = cell_deint[d];
-        int q_address = i_address - 1;
-        if(i_address % cells_per_fec_block_plp == 0) {
+        int q_address = i_address - derotate;
+        if(derotate &&(i_address % cells_per_fec_block_plp == 0)) {
             if(i_address != 0) time_deint_cell[end_cell_fec_block].imag(q_first_cell_fec_block);
             q_first_cell_fec_block = ofdm_cell->imag();
             end_cell_fec_block = q_address + cells_per_fec_block_plp;
@@ -313,7 +314,8 @@ void time_deinterleaver::execute()
         idx_step_ti += num_rows_plp;
 
         if(idx_step_ti == ti_block_size) {
-            time_deint_cell[end_cell_fec_block].imag(q_first_cell_fec_block);
+            if(derotate)
+                time_deint_cell[end_cell_fec_block].imag(q_first_cell_fec_block);
             idx_step_ti = 0;
             if(++idx_row_ti == num_rows_plp) {
                 idx_row_ti = 0;
