@@ -83,10 +83,11 @@ int rx_usrp::hw_init(uint32_t _rf_frequency, int _gain_db)
     sample_rate = 9000000.0f;
     uhd::device_addr_t device_addr{"uhd,num_recv_frames=128"};
     _dev = uhd::usrp::multi_usrp::make(device_addr);
+    _dev->set_rx_subdev_spec(std::string("A:B"),chan);
     _dev->set_rx_rate(sample_rate, chan);
     _dev->set_rx_freq(uhd::tune_request_t(rf_frequency),chan);
 
-    _dev->set_rx_bandwidth(8000000, chan);
+    _dev->set_rx_bandwidth(9000000, chan);
     _dev->set_rx_agc(false, chan);
 
     return ret;
