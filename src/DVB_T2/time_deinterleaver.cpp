@@ -333,6 +333,7 @@ void time_deinterleaver::execute()
                 buffer_ua.resize(len_max+alignment/sizeof(complex));
                 time_deint_cell = get_aligned(&buffer_ua[0], alignment);
                 mutex_out->unlock();
+                //std::cout<<"ti_block_size="<<ti_block_size<<" cells_per_fec_block_plp="<<cells_per_fec_block_plp<<"\n";
                 emit ti_block(ti_block_size, plp_id, l1_post);
                 if(++idx_time_il == l1_post.plp[plp_id].time_il_length) {
                     idx_time_il = 0;

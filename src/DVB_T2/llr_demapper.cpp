@@ -165,8 +165,10 @@ void llr_demapper::qpsk(int _plp_id, l1_postsignalling &_l1_post, int _len_in, c
     int fec_size = FEC_SIZE_NORMAL;
     if(fec_type == FECFRAME_SHORT) fec_size = FEC_SIZE_SHORT;
     int idx_out = 0;
-    if(swap_buffer) out = &buffer_a[0];
-    else out = &buffer_b[0];
+    if(blocks == 0) {
+        if(swap_buffer) out = &buffer_a[0];
+        else out = &buffer_b[0];
+    }
     float sum_s = 0;
     float sum_e = 0;
     float snr, precision;
@@ -175,7 +177,7 @@ void llr_demapper::qpsk(int _plp_id, l1_postsignalling &_l1_post, int _len_in, c
     }
     complex in;
     //hard demap
-    for(int i = 0; i < 2048; ++i) {
+    for(int i = 0; i < len_in; ++i) {
         complex s, e;
         in = _in[i];
         if(in.real() > 0)s.real(NORM_FACTOR_QPSK);
@@ -190,6 +192,8 @@ void llr_demapper::qpsk(int _plp_id, l1_postsignalling &_l1_post, int _len_in, c
     snr_f += (snr - snr_f) * SNR_ALFA;
     emit signal_noise_ratio(snr_f);
     precision = 8.0f * NORM_FACTOR_QPSK * sum_s / sum_e;
+    if(precision>2.)
+        precision=2.;
     //soft demap
     for(int i = 0; i < len_in; ++i) {
         complex in;
@@ -204,6 +208,29 @@ void llr_demapper::qpsk(int _plp_id, l1_postsignalling &_l1_post, int _len_in, c
             if(blocks == SIZEOF_SIMD) {
                 blocks = 0;
                 int len_out = fec_size * SIZEOF_SIMD;
+                std::cout<<"QPSK SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
+                std::cout<<"len_out="<<len_out<<" len_in="<<len_in<<" idx_plp_simd="<<idx_plp_simd[0]<<"\n";
+                QFile fd;
+                if(!written)
+                {
+                    std::vector<int8_t> tout;
+                    tout.resize(len_out);
+                    int8_t * mout=swap_buffer?&buffer_a[0]:&buffer_b[0];
+                    for(int k=0;k<len_out;k++)
+                    {
+                        if(mout[k]>0)
+                            tout[k]=0;
+                        if(mout[k]<0)
+                            tout[k]=1;
+                        if(mout[k]==0)
+                            tout[k]=0xff;
+                    }
+                    fd.setFileName("/home/vlad/dump.qpsk");
+                    fd.open(QIODevice::WriteOnly);
+                    fd.write((const char *)&tout[0],len_out);
+                    fd.close();
+                    written = true;
+                }
                 if(swap_buffer) {
                     swap_buffer = false;
                     emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_a);
@@ -276,43 +303,131 @@ void llr_demapper::qam16(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     float precision;
     float ALIGNED_(32) llr_bits_0_1[8] ;
     float ALIGNED_(32) llr_bits_2_3[8] ;
-    __m256  v_precision, v_norm_x2, signbits;
-    __m256 v_in, v_mul, v_sub, v_abs_in, v_round;
-    precision = 8.0f * NORM_FACTOR_QAM16 * sum_s / sum_e;
-    v_precision = _mm256_set1_ps(precision);
-    v_norm_x2 = _mm256_set1_ps(norm_16_x2);
-    signbits = _mm256_set1_ps(-0.0f);
     if(fec_type == FEC_FRAME_NORMAL) {
         fec_size = FEC_SIZE_NORMAL;
         if(code_rate == C3_5) address = address_qam16_fecnormal_3_5.data();
         else address = address_qam16_fecnormal.data();
+        address_begin = address;
+
+        __m256  v_precision, v_norm_x2, signbits;
+        __m256 v_in, v_mul, v_sub, v_abs_in, v_round;
+        precision = 8.0f * NORM_FACTOR_QAM16 * sum_s / sum_e;
+        if(precision>40.)
+            precision=40.;
+        v_precision = _mm256_set1_ps(precision);
+        v_norm_x2 = _mm256_set1_ps(norm_16_x2);
+        signbits = _mm256_set1_ps(-0.0f);
+        for(int i = 0; i < len_in; i += 4) {
+
+            float* in = reinterpret_cast<float*>(_in + i);
+            v_in = _mm256_load_ps(in);
+            v_mul = _mm256_mul_ps(v_in, v_precision);
+            v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
+            _mm256_store_ps(llr_bits_0_1, v_round);
+
+            v_abs_in = _mm256_andnot_ps(signbits, v_in);
+            v_sub = _mm256_sub_ps(v_abs_in, v_norm_x2);
+            v_mul = _mm256_mul_ps(v_sub, v_precision);
+            v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
+            _mm256_store_ps(llr_bits_2_3, v_round);
+
+            int n = 0;
+            for(int j = 0; j < 2; ++j){
+                int even_1 = n;
+                int odd_1  = n + 1;
+                int even_2 = n + 2;
+                int odd_2  = n + 3;
+
+                out[address[0]] = static_cast<int8_t>(llr_bits_0_1[even_1]);
+                out[address[1]] = static_cast<int8_t>(llr_bits_0_1[odd_1]);
+                out[address[2]] = static_cast<int8_t>(llr_bits_2_3[even_1]);
+                out[address[3]] = static_cast<int8_t>(llr_bits_2_3[odd_1]);
+                out[address[4]] = static_cast<int8_t>(llr_bits_0_1[even_2]);
+                out[address[5]] = static_cast<int8_t>(llr_bits_0_1[odd_2]);
+                out[address[6]] = static_cast<int8_t>(llr_bits_2_3[even_2]);
+                out[address[7]] = static_cast<int8_t>(llr_bits_2_3[odd_2]);
+
+                n += 4;
+                address += 8;
+            }
+            idx_out += 16;
+            if(idx_out == fec_size) {
+                idx_out = 0;
+                address = address_begin;
+                out += fec_size;
+                idx_plp_simd[blocks] = plp_id;
+                ++blocks;
+                if(blocks == SIZEOF_SIMD){
+                    blocks = 0;
+                    int len_out = fec_size * SIZEOF_SIMD;
+                    if(!written)
+                    {
+                        QFile fd;
+                        std::vector<int8_t> tout;
+                        tout.resize(len_out);
+                        int8_t * mout=swap_buffer?&buffer_a[0]:&buffer_b[0];
+                        for(int k=0;k<len_out;k++)
+                        {
+                            if(mout[k]>0)
+                                tout[k]=0;
+                            if(mout[k]<0)
+                                tout[k]=1;
+                            if(mout[k]==0)
+                                tout[k]=0xff;
+                        }
+                        fd.setFileName("/home/vlad/dump.16qam");
+                        fd.open(QIODevice::WriteOnly);
+                        fd.write((const char *)&tout[0],len_out);
+                        fd.close();
+                        written = true;
+                    }
+                    if(swap_buffer) {
+                        swap_buffer = false;
+                        emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_a);
+                        out = &buffer_b[0];
+                    }
+                    else {
+                        swap_buffer = true;
+                        emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_b);
+                        out = &buffer_a[0];
+                    }
+                    ++nqueued_frames;
+                }
+            }
+        }
     }
     else{
         fec_size = FEC_SIZE_SHORT;
         address = address_qam16_fecshort.data();
-    }
-    address_begin = address;
+        address_begin = address;
 
-    for(int i = 0; i < len_in; i += 4) {
+        __m128  v_precision, v_norm_x2, signbits;
+        __m128 v_in, v_mul, v_sub, v_abs_in, v_round;
+        precision = 8.0f * NORM_FACTOR_QAM16 * sum_s / sum_e;
+        if(precision>40.)
+            precision=40.;
+        v_precision = _mm_set1_ps(precision);
+        v_norm_x2 = _mm_set1_ps(norm_16_x2);
+        signbits = _mm_set1_ps(-0.0f);
+        int z2=0;
+        for(int i = 0; i < len_in; i += 2) {
 
-        float* in = reinterpret_cast<float*>(_in + i);
-        v_in = _mm256_load_ps(in);
-        v_mul = _mm256_mul_ps(v_in, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_0_1, v_round);
+            float* in = reinterpret_cast<float*>(_in + i);
+            v_in = _mm_load_ps(in);
+            v_mul = _mm_mul_ps(v_in, v_precision);
+            v_round = _mm_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
+            _mm_store_ps(llr_bits_0_1, v_round);
 
-        v_abs_in = _mm256_andnot_ps(signbits, v_in);
-        v_sub = _mm256_sub_ps(v_abs_in, v_norm_x2);
-        v_mul = _mm256_mul_ps(v_sub, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_2_3, v_round);
+            v_abs_in = _mm_andnot_ps(signbits, v_in);
+            v_sub = _mm_sub_ps(v_abs_in, v_norm_x2);
+            v_mul = _mm_mul_ps(v_sub, v_precision);
+            v_round = _mm_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
+            _mm_store_ps(llr_bits_2_3, v_round);
 
-        int n = 0;
-        for(int i = 0; i < 2; ++i){
-            int even_1 = n;
-            int odd_1  = n + 1;
-            int even_2 = n + 2;
-            int odd_2  = n + 3;
+            constexpr int even_1 = 0;
+            constexpr int odd_1  = 1;
+            constexpr int even_2 = 2;
+            constexpr int odd_2  = 3;
 
             out[address[0]] = static_cast<int8_t>(llr_bits_0_1[even_1]);
             out[address[1]] = static_cast<int8_t>(llr_bits_0_1[odd_1]);
@@ -322,31 +437,33 @@ void llr_demapper::qam16(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
             out[address[5]] = static_cast<int8_t>(llr_bits_0_1[odd_2]);
             out[address[6]] = static_cast<int8_t>(llr_bits_2_3[even_2]);
             out[address[7]] = static_cast<int8_t>(llr_bits_2_3[odd_2]);
+            for(int k=0;k<8;k++)
+                if(out[address[k]]==0)
+                    z2++;
 
-            n += 4;
             address += 8;
-        }
-        idx_out += 16;
-        if(idx_out == fec_size) {
-            idx_out = 0;
-            address = address_begin;
-            out += fec_size;
-            idx_plp_simd[blocks] = plp_id;
-            ++blocks;
-            if(blocks == SIZEOF_SIMD){
-                blocks = 0;
-                int len_out = fec_size * SIZEOF_SIMD;
-                if(swap_buffer) {
-                    swap_buffer = false;
-                    emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_a);
-                    out = &buffer_b[0];
+            idx_out += 8;
+            if(idx_out == fec_size) {
+                idx_out = 0;
+                address = address_begin;
+                out += fec_size;
+                idx_plp_simd[blocks] = plp_id;
+                ++blocks;
+                if(blocks == SIZEOF_SIMD){
+                    blocks = 0;
+                    int len_out = fec_size * SIZEOF_SIMD;
+                    if(swap_buffer) {
+                        swap_buffer = false;
+                        emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_a);
+                        out = &buffer_b[0];
+                    }
+                    else {
+                        swap_buffer = true;
+                        emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_b);
+                        out = &buffer_a[0];
+                    }
+                    ++nqueued_frames;
                 }
-                else {
-                    swap_buffer = true;
-                    emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_b);
-                    out = &buffer_a[0];
-                }
-                ++nqueued_frames;
             }
         }
     }
@@ -435,6 +552,7 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     __m256  v_precision, v_norm_x4, v_norm_x2, signbits;
     __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x, v_round;
     precision = 8.0f * NORM_FACTOR_QAM64 * sum_s / sum_e;
+    std::cout<<"64QAM SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
     v_precision = _mm256_set1_ps(precision);
     v_norm_x4 = _mm256_set1_ps(norm_64_x4);
     v_norm_x2 = _mm256_set1_ps(norm_64_x2);
@@ -503,6 +621,28 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
             if(blocks == SIZEOF_SIMD) {
                 blocks = 0;
                 int len_out = fec_size * SIZEOF_SIMD;
+                std::cout<<"len_out="<<len_out<<" len_in="<<len_in<<" idx_plp_simd="<<idx_plp_simd[0]<<"\n";
+                if(!written)
+                {
+                    QFile fd;
+                    std::vector<int8_t> tout;
+                    tout.resize(len_out);
+                    int8_t * mout=swap_buffer?&buffer_a[0]:&buffer_b[0];
+                    for(int k=0;k<len_out;k++)
+                    {
+                        if(mout[k]>0)
+                            tout[k]=0;
+                        if(mout[k]<0)
+                            tout[k]=1;
+                        if(mout[k]==0)
+                            tout[k]=0xff;
+                    }
+                    fd.setFileName("/home/vlad/dump.64qam");
+                    fd.open(QIODevice::WriteOnly);
+                    fd.write((const char *)&tout[0],len_out);
+                    fd.close();
+                    written = true;
+                }
                 if(swap_buffer) {
                     swap_buffer = false;
                     emit soft_multiplexer_de_twist(idx_plp_simd, l1_post, len_out, buffer_a);
@@ -652,6 +792,8 @@ void llr_demapper::qam256(int _plp_id, l1_postsignalling &_l1_post, int _len_in,
     __m256 v_precision, v_norm_x8, v_norm_x4, v_norm_x2, signbits;
     __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x, v_round;
     precision = 8.0f * NORM_FACTOR_QAM256 * sum_s / sum_e;
+    if(precision>40.)
+        precision=40.;
     v_precision = _mm256_set1_ps(precision);
     v_norm_x8 = _mm256_set1_ps(norm_256_x8);
     v_norm_x4 = _mm256_set1_ps(norm_256_x4);

@@ -61,6 +61,7 @@ private:
     fec_frame buffer_b{};
     bool swap_buffer_start = true;
     bool swap_buffer = true;
+    bool written = false;
     int blocks{0};
     int nqueued_frames{0};
     float snr_f{0.f};
