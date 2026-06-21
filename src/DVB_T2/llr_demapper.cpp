@@ -553,7 +553,8 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x;
     __m256i v_round, v_mask, v_cmp, v_or, v_masked, v_shifted;
     __m256i v_mask2,v_cmp2;
-    precision = float(0x08000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
+    //precision = float(0x08000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
+    precision = float(64*0x01000000);
     //std::cout<<"64QAM SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
     constexpr int32_t clip = 0x08000000;
     v_precision = _mm256_set1_ps(precision);
