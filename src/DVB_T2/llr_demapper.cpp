@@ -551,13 +551,17 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     int32_t ALIGNED_(32) llr_bits_4_5[8];
     __m256  v_precision, v_norm_x4, v_norm_x2, signbits;
     __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x;
-    __m256i v_round;
-    precision = float(0x08000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
+    __m256i v_round, v_mask, v_cmp, v_or, v_masked, v_shifted;
+    __m256i v_mask2,v_cmp2;
+    precision = float(0x80000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
     //std::cout<<"64QAM SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
     v_precision = _mm256_set1_ps(precision);
     v_norm_x4 = _mm256_set1_ps(norm_64_x4);
     v_norm_x2 = _mm256_set1_ps(norm_64_x2);
     signbits = _mm256_set1_ps(-0.0f);
+    v_mask = _mm256_set1_epi32(0xf0000000);
+    v_mask2 = _mm256_set1_epi32(0x0fffffff);
+    v_or = _mm256_set1_epi32(0x10000000);
     if(fec_type == FEC_FRAME_NORMAL) {
         fec_size = FEC_SIZE_NORMAL;
         if(code_rate == C3_5) address = address_qam64_fecnormal_3_5.data();
@@ -577,7 +581,15 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         //v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
         //_mm256_store_ps(llr_bits_0_1, v_round);
         v_round = _mm256_cvtps_epi32(v_mul);
-        _mm256_store_si256((__m256i*)&llr_bits_0_1, v_round);
+        v_masked = _mm256_and_si256(v_round, v_mask);
+        v_cmp = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_masked = _mm256_and_si256(v_round, v_mask2);
+        v_cmp2 = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
+        v_masked = _mm256_and_si256(v_cmp, v_or);
+        v_cmp = _mm256_or_si256(v_round, v_masked);
+        v_shifted = _mm256_srli_epi32(v_cmp, 28);
+        _mm256_store_si256((__m256i*)&llr_bits_0_1, v_shifted);
 
         v_abs_in = _mm256_andnot_ps(signbits, v_in);
         v_sub = _mm256_sub_ps(v_abs_in, v_norm_x4);
@@ -585,7 +597,15 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         //v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
         //_mm256_store_ps(llr_bits_2_3, v_round);
         v_round = _mm256_cvtps_epi32(v_mul);
-        _mm256_store_si256((__m256i*)&llr_bits_2_3, v_round);
+        v_masked = _mm256_and_si256(v_round, v_mask);
+        v_cmp = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_masked = _mm256_and_si256(v_round, v_mask2);
+        v_cmp2 = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
+        v_masked = _mm256_and_si256(v_cmp, v_or);
+        v_cmp = _mm256_or_si256(v_round, v_masked);
+        v_shifted = _mm256_srli_epi32(v_cmp, 28);
+        _mm256_store_si256((__m256i*)&llr_bits_2_3, v_shifted);
 
         v_abs_in_sub_x = _mm256_andnot_ps(signbits, v_sub);
         v_sub = _mm256_sub_ps(v_abs_in_sub_x, v_norm_x2);
@@ -593,52 +613,35 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         //v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
         //_mm256_store_ps(llr_bits_4_5, v_round);
         v_round = _mm256_cvtps_epi32(v_mul);
-        _mm256_store_si256((__m256i*)&llr_bits_4_5, v_round);
+        v_masked = _mm256_and_si256(v_round, v_mask);
+        v_cmp = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_masked = _mm256_and_si256(v_round, v_mask2);
+        v_cmp2 = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
+        v_masked = _mm256_and_si256(v_cmp, v_or);
+        v_cmp = _mm256_or_si256(v_round, v_masked);
+        v_shifted = _mm256_srli_epi32(v_cmp, 28);
+        _mm256_store_si256((__m256i*)&llr_bits_4_5, v_shifted);
 
         int n = 0;
-        if(0)
-        for(int i = 0; i < 8; i++)
-        {
-            if(!(llr_bits_0_1[i]&0xff000000))
-                if(llr_bits_0_1[i]&0x00ffffff)
-                    llr_bits_0_1[i]|=0x01000000;
-            if(!(llr_bits_2_3[i]&0xff000000))
-                if(llr_bits_2_3[i]&0x00ffffff)
-                    llr_bits_2_3[i]|=0x01000000;
-            if(!(llr_bits_4_5[i]&0xff000000))
-                if(llr_bits_4_5[i]&0x00ffffff)
-                    llr_bits_4_5[i]|=0x01000000;
-            if(llr_bits_0_1[i]>0x08000000)
-                llr_bits_0_1[i]=0x08000000;
-            if(llr_bits_2_3[i]>0x08000000)
-                llr_bits_2_3[i]=0x08000000;
-            if(llr_bits_4_5[i]>0x08000000)
-                llr_bits_4_5[i]=0x08000000;
-            if(llr_bits_0_1[i]<-0x08000000)
-                llr_bits_0_1[i]=-0x08000000;
-            if(llr_bits_2_3[i]<-0x08000000)
-                llr_bits_2_3[i]=-0x08000000;
-            if(llr_bits_4_5[i]<-0x08000000)
-                llr_bits_4_5[i]=-0x08000000;
-        }
         for(int i = 0; i < 2; ++i) {
             int even_1 = n;
             int odd_1  = n + 1;
             int even_2 = n + 2;
             int odd_2  = n + 3;
 
-            out[address[0]] = static_cast<int8_t>(llr_bits_0_1[even_1]>>24);
-            out[address[1]] = static_cast<int8_t>(llr_bits_0_1[odd_1]>>24);
-            out[address[2]] = static_cast<int8_t>(llr_bits_2_3[even_1]>>24);
-            out[address[3]] = static_cast<int8_t>(llr_bits_2_3[odd_1]>>24);
-            out[address[4]] = static_cast<int8_t>(llr_bits_4_5[even_1]>>24);
-            out[address[5]] = static_cast<int8_t>(llr_bits_4_5[odd_1]>>24);
-            out[address[6]] = static_cast<int8_t>(llr_bits_0_1[even_2]>>24);
-            out[address[7]] = static_cast<int8_t>(llr_bits_0_1[odd_2]>>24);
-            out[address[8]] = static_cast<int8_t>(llr_bits_2_3[even_2]>>24);
-            out[address[9]] = static_cast<int8_t>(llr_bits_2_3[odd_2]>>24);
-            out[address[10]] = static_cast<int8_t>(llr_bits_4_5[even_2]>>24);
-            out[address[11]] = static_cast<int8_t>(llr_bits_4_5[odd_2]>>24);
+            out[address[0]] = static_cast<int8_t>(llr_bits_0_1[even_1]);
+            out[address[1]] = static_cast<int8_t>(llr_bits_0_1[odd_1]);
+            out[address[2]] = static_cast<int8_t>(llr_bits_2_3[even_1]);
+            out[address[3]] = static_cast<int8_t>(llr_bits_2_3[odd_1]);
+            out[address[4]] = static_cast<int8_t>(llr_bits_4_5[even_1]);
+            out[address[5]] = static_cast<int8_t>(llr_bits_4_5[odd_1]);
+            out[address[6]] = static_cast<int8_t>(llr_bits_0_1[even_2]);
+            out[address[7]] = static_cast<int8_t>(llr_bits_0_1[odd_2]);
+            out[address[8]] = static_cast<int8_t>(llr_bits_2_3[even_2]);
+            out[address[9]] = static_cast<int8_t>(llr_bits_2_3[odd_2]);
+            out[address[10]] = static_cast<int8_t>(llr_bits_4_5[even_2]);
+            out[address[11]] = static_cast<int8_t>(llr_bits_4_5[odd_2]);
 
             n += 4;
             address += 12;
