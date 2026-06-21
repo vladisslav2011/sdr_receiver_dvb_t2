@@ -495,6 +495,8 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     for(int i = 0; i < len_in; ++i) {
         complex s, e;
         in = _in[i];
+        if(0)
+        {
         if(in.real() > 0){
             if(in.real() > norm_64_x4){
                 if(in.real() > norm_64_x6)s.real(norm_64_x7);
@@ -538,6 +540,16 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         e = in - s;
         sum_s += std::norm(s);
         sum_e += std::norm(e);
+        }else{
+        float si=(in.real()<0.f)?-1.f:1.f;
+        float sq=(in.imag()<0.f)?-1.f:1.f;
+        float ii=std::floor(in.real()*si*(1.f/norm_64_x2));
+        float iq=std::floor(in.imag()*sq*(1.f/norm_64_x2));
+        float fi=(std::min(3.f,ii)*norm_64_x2+norm_64_x1)*si;
+        float fq=(std::min(3.f,iq)*norm_64_x2+norm_64_x1)*sq;
+        sum_s += std::norm(complex(fi,fq));
+        sum_e += std::norm(in-complex(fi,fq));
+        }
     }
     snr = 10.0f * std::log10(sum_s / sum_e);
     snr_f += (snr - snr_f) * SNR_ALFA;
