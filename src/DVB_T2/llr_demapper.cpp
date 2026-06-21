@@ -191,7 +191,7 @@ void llr_demapper::qpsk(int _plp_id, l1_postsignalling &_l1_post, int _len_in, c
     snr = 10.0f * std::log10(sum_s / sum_e);
     snr_f += (snr - snr_f) * SNR_ALFA;
     emit signal_noise_ratio(snr_f);
-    precision = 8.0f * NORM_FACTOR_QPSK * sum_s / sum_e;
+    precision = 8.0f;
     if(precision>2.)
         precision=2.;
     //soft demap
@@ -227,7 +227,7 @@ void llr_demapper::qpsk(int _plp_id, l1_postsignalling &_l1_post, int _len_in, c
                     }
                     fd.setFileName("/home/vlad/dump.qpsk");
                     fd.open(QIODevice::WriteOnly);
-                    fd.write((const char *)&tout[0],len_out);
+                    fd.write((const char *)&mout[0],len_out);
                     fd.close();
                     written = true;
                 }
@@ -546,13 +546,14 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     int* address;
     int* address_begin = nullptr;
     float precision;
-    float ALIGNED_(32) llr_bits_0_1[8];
-    float ALIGNED_(32) llr_bits_2_3[8];
-    float ALIGNED_(32) llr_bits_4_5[8];
+    int32_t ALIGNED_(32) llr_bits_0_1[8];
+    int32_t ALIGNED_(32) llr_bits_2_3[8];
+    int32_t ALIGNED_(32) llr_bits_4_5[8];
     __m256  v_precision, v_norm_x4, v_norm_x2, signbits;
-    __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x, v_round;
-    precision = 8.0f * NORM_FACTOR_QAM64 * sum_s / sum_e;
-    std::cout<<"64QAM SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
+    __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x;
+    __m256i v_round;
+    precision = float(0x08000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
+    //std::cout<<"64QAM SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
     v_precision = _mm256_set1_ps(precision);
     v_norm_x4 = _mm256_set1_ps(norm_64_x4);
     v_norm_x2 = _mm256_set1_ps(norm_64_x2);
@@ -573,40 +574,71 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         float* in = reinterpret_cast<float*>(_in + i);
         v_in = _mm256_load_ps(in);
         v_mul = _mm256_mul_ps(v_in, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_0_1, v_round);
+        //v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
+        //_mm256_store_ps(llr_bits_0_1, v_round);
+        v_round = _mm256_cvtps_epi32(v_mul);
+        _mm256_store_si256((__m256i*)&llr_bits_0_1, v_round);
 
         v_abs_in = _mm256_andnot_ps(signbits, v_in);
         v_sub = _mm256_sub_ps(v_abs_in, v_norm_x4);
         v_mul = _mm256_mul_ps(v_sub, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_2_3, v_round);
+        //v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
+        //_mm256_store_ps(llr_bits_2_3, v_round);
+        v_round = _mm256_cvtps_epi32(v_mul);
+        _mm256_store_si256((__m256i*)&llr_bits_2_3, v_round);
 
         v_abs_in_sub_x = _mm256_andnot_ps(signbits, v_sub);
         v_sub = _mm256_sub_ps(v_abs_in_sub_x, v_norm_x2);
         v_mul = _mm256_mul_ps(v_sub, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_4_5, v_round);
+        //v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
+        //_mm256_store_ps(llr_bits_4_5, v_round);
+        v_round = _mm256_cvtps_epi32(v_mul);
+        _mm256_store_si256((__m256i*)&llr_bits_4_5, v_round);
 
         int n = 0;
+        if(0)
+        for(int i = 0; i < 8; i++)
+        {
+            if(!(llr_bits_0_1[i]&0xff000000))
+                if(llr_bits_0_1[i]&0x00ffffff)
+                    llr_bits_0_1[i]|=0x01000000;
+            if(!(llr_bits_2_3[i]&0xff000000))
+                if(llr_bits_2_3[i]&0x00ffffff)
+                    llr_bits_2_3[i]|=0x01000000;
+            if(!(llr_bits_4_5[i]&0xff000000))
+                if(llr_bits_4_5[i]&0x00ffffff)
+                    llr_bits_4_5[i]|=0x01000000;
+            if(llr_bits_0_1[i]>0x08000000)
+                llr_bits_0_1[i]=0x08000000;
+            if(llr_bits_2_3[i]>0x08000000)
+                llr_bits_2_3[i]=0x08000000;
+            if(llr_bits_4_5[i]>0x08000000)
+                llr_bits_4_5[i]=0x08000000;
+            if(llr_bits_0_1[i]<-0x08000000)
+                llr_bits_0_1[i]=-0x08000000;
+            if(llr_bits_2_3[i]<-0x08000000)
+                llr_bits_2_3[i]=-0x08000000;
+            if(llr_bits_4_5[i]<-0x08000000)
+                llr_bits_4_5[i]=-0x08000000;
+        }
         for(int i = 0; i < 2; ++i) {
             int even_1 = n;
             int odd_1  = n + 1;
             int even_2 = n + 2;
             int odd_2  = n + 3;
 
-            out[address[0]] = static_cast<int8_t>(llr_bits_0_1[even_1]);
-            out[address[1]] = static_cast<int8_t>(llr_bits_0_1[odd_1]);
-            out[address[2]] = static_cast<int8_t>(llr_bits_2_3[even_1]);
-            out[address[3]] = static_cast<int8_t>(llr_bits_2_3[odd_1]);
-            out[address[4]] = static_cast<int8_t>(llr_bits_4_5[even_1]);
-            out[address[5]] = static_cast<int8_t>(llr_bits_4_5[odd_1]);
-            out[address[6]] = static_cast<int8_t>(llr_bits_0_1[even_2]);
-            out[address[7]] = static_cast<int8_t>(llr_bits_0_1[odd_2]);
-            out[address[8]] = static_cast<int8_t>(llr_bits_2_3[even_2]);
-            out[address[9]] = static_cast<int8_t>(llr_bits_2_3[odd_2]);
-            out[address[10]] = static_cast<int8_t>(llr_bits_4_5[even_2]);
-            out[address[11]] = static_cast<int8_t>(llr_bits_4_5[odd_2]);
+            out[address[0]] = static_cast<int8_t>(llr_bits_0_1[even_1]>>24);
+            out[address[1]] = static_cast<int8_t>(llr_bits_0_1[odd_1]>>24);
+            out[address[2]] = static_cast<int8_t>(llr_bits_2_3[even_1]>>24);
+            out[address[3]] = static_cast<int8_t>(llr_bits_2_3[odd_1]>>24);
+            out[address[4]] = static_cast<int8_t>(llr_bits_4_5[even_1]>>24);
+            out[address[5]] = static_cast<int8_t>(llr_bits_4_5[odd_1]>>24);
+            out[address[6]] = static_cast<int8_t>(llr_bits_0_1[even_2]>>24);
+            out[address[7]] = static_cast<int8_t>(llr_bits_0_1[odd_2]>>24);
+            out[address[8]] = static_cast<int8_t>(llr_bits_2_3[even_2]>>24);
+            out[address[9]] = static_cast<int8_t>(llr_bits_2_3[odd_2]>>24);
+            out[address[10]] = static_cast<int8_t>(llr_bits_4_5[even_2]>>24);
+            out[address[11]] = static_cast<int8_t>(llr_bits_4_5[odd_2]>>24);
 
             n += 4;
             address += 12;
@@ -621,7 +653,7 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
             if(blocks == SIZEOF_SIMD) {
                 blocks = 0;
                 int len_out = fec_size * SIZEOF_SIMD;
-                std::cout<<"len_out="<<len_out<<" len_in="<<len_in<<" idx_plp_simd="<<idx_plp_simd[0]<<"\n";
+                //std::cout<<"len_out="<<len_out<<" len_in="<<len_in<<" idx_plp_simd="<<idx_plp_simd[0]<<"\n";
                 if(!written)
                 {
                     QFile fd;
