@@ -553,15 +553,15 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x;
     __m256i v_round, v_mask, v_cmp, v_or, v_masked, v_shifted;
     __m256i v_mask2,v_cmp2;
-    precision = float(0x80000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
+    precision = float(0x08000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
     //std::cout<<"64QAM SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
     v_precision = _mm256_set1_ps(precision);
     v_norm_x4 = _mm256_set1_ps(norm_64_x4);
     v_norm_x2 = _mm256_set1_ps(norm_64_x2);
     signbits = _mm256_set1_ps(-0.0f);
-    v_mask = _mm256_set1_epi32(0xf0000000);
-    v_mask2 = _mm256_set1_epi32(0x0fffffff);
-    v_or = _mm256_set1_epi32(0x10000000);
+    v_mask = _mm256_set1_epi32(0xff000000);
+    v_mask2 = _mm256_set1_epi32(0x00ffffff);
+    v_or = _mm256_set1_epi32(0x01000000);
     if(fec_type == FEC_FRAME_NORMAL) {
         fec_size = FEC_SIZE_NORMAL;
         if(code_rate == C3_5) address = address_qam64_fecnormal_3_5.data();
@@ -588,7 +588,9 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
         v_masked = _mm256_and_si256(v_cmp, v_or);
         v_cmp = _mm256_or_si256(v_round, v_masked);
-        v_shifted = _mm256_srli_epi32(v_cmp, 28);
+        v_cmp = _mm256_min_epi32(v_cmp,_mm256_set1_epi32(0x08000000));
+        v_cmp = _mm256_max_epi32(v_cmp,_mm256_set1_epi32(- 0x08000000));
+        v_shifted = _mm256_srli_epi32(v_cmp, 24);
         _mm256_store_si256((__m256i*)&llr_bits_0_1, v_shifted);
 
         v_abs_in = _mm256_andnot_ps(signbits, v_in);
@@ -604,7 +606,9 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
         v_masked = _mm256_and_si256(v_cmp, v_or);
         v_cmp = _mm256_or_si256(v_round, v_masked);
-        v_shifted = _mm256_srli_epi32(v_cmp, 28);
+        v_cmp = _mm256_min_epi32(v_cmp,_mm256_set1_epi32(0x08000000));
+        v_cmp = _mm256_max_epi32(v_cmp,_mm256_set1_epi32(- 0x08000000));
+        v_shifted = _mm256_srli_epi32(v_cmp, 24);
         _mm256_store_si256((__m256i*)&llr_bits_2_3, v_shifted);
 
         v_abs_in_sub_x = _mm256_andnot_ps(signbits, v_sub);
@@ -620,7 +624,9 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
         v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
         v_masked = _mm256_and_si256(v_cmp, v_or);
         v_cmp = _mm256_or_si256(v_round, v_masked);
-        v_shifted = _mm256_srli_epi32(v_cmp, 28);
+        v_cmp = _mm256_min_epi32(v_cmp,_mm256_set1_epi32(0x08000000));
+        v_cmp = _mm256_max_epi32(v_cmp,_mm256_set1_epi32(- 0x08000000));
+        v_shifted = _mm256_srli_epi32(v_cmp, 24);
         _mm256_store_si256((__m256i*)&llr_bits_4_5, v_shifted);
 
         int n = 0;
