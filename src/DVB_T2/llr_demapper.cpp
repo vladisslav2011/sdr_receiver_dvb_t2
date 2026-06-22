@@ -711,20 +711,24 @@ void llr_demapper::qam256(int _plp_id, l1_postsignalling &_l1_post, int _len_in,
     int* address;
     int* address_begin = nullptr;
     float precision;
-    float ALIGNED_(32) llr_bits_0_1[8];
-    float ALIGNED_(32) llr_bits_2_3[8];
-    float ALIGNED_(32) llr_bits_4_5[8];
-    float ALIGNED_(32) llr_bits_6_7[8];
+    int32_t ALIGNED_(32) llr_bits_0_1[8];
+    int32_t ALIGNED_(32) llr_bits_2_3[8];
+    int32_t ALIGNED_(32) llr_bits_4_5[8];
+    int32_t ALIGNED_(32) llr_bits_6_7[8];
     __m256 v_precision, v_norm_x8, v_norm_x4, v_norm_x2, signbits;
-    __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x, v_round;
-    precision = 8.0f * NORM_FACTOR_QAM256 * sum_s / sum_e;
-    if(precision>40.)
-        precision=40.;
+    __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x;
+    __m256i v_round, v_mask, v_cmp, v_or, v_masked, v_shifted;
+    __m256i v_mask2,v_cmp2;
+    precision = float(64*0x01000000);
     v_precision = _mm256_set1_ps(precision);
     v_norm_x8 = _mm256_set1_ps(norm_256_x8);
     v_norm_x4 = _mm256_set1_ps(norm_256_x4);
     v_norm_x2 = _mm256_set1_ps(norm_256_x2);
     signbits = _mm256_set1_ps(-0.0f);
+    v_mask = _mm256_set1_epi32(0xff000000);
+    v_mask2 = _mm256_set1_epi32(0x00ffffff);
+    v_or = _mm256_set1_epi32(0x01000000);
+    constexpr int32_t clip = 0x08000000;
     if(fec_type == FEC_FRAME_NORMAL) {
         fec_size = FEC_SIZE_NORMAL;
         if(code_rate == C3_5) address = address_qam256_fecnormal_3_5.data();
@@ -742,26 +746,67 @@ void llr_demapper::qam256(int _plp_id, l1_postsignalling &_l1_post, int _len_in,
         float* in = reinterpret_cast<float*>(_in + i);
         v_in = _mm256_load_ps(in);
         v_mul = _mm256_mul_ps(v_in, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_0_1, v_round);
+        v_round = _mm256_cvtps_epi32(v_mul);
+        v_masked = _mm256_and_si256(v_round, v_mask);
+        v_cmp = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_masked = _mm256_and_si256(v_round, v_mask2);
+        v_cmp2 = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
+        v_masked = _mm256_and_si256(v_cmp, v_or);
+        v_cmp = _mm256_or_si256(v_round, v_masked);
+        v_cmp = _mm256_min_epi32(v_cmp,_mm256_set1_epi32(clip));
+        v_cmp = _mm256_max_epi32(v_cmp,_mm256_set1_epi32(- clip));
+        v_shifted = _mm256_srli_epi32(v_cmp, 24);
+        _mm256_store_si256((__m256i*)&llr_bits_0_1, v_shifted);
+
 
         v_abs_in = _mm256_andnot_ps(signbits, v_in);
         v_sub = _mm256_sub_ps(v_abs_in, v_norm_x8);
         v_mul = _mm256_mul_ps(v_sub, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_2_3, v_round);
+        v_round = _mm256_cvtps_epi32(v_mul);
+        v_masked = _mm256_and_si256(v_round, v_mask);
+        v_cmp = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_masked = _mm256_and_si256(v_round, v_mask2);
+        v_cmp2 = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
+        v_masked = _mm256_and_si256(v_cmp, v_or);
+        v_cmp = _mm256_or_si256(v_round, v_masked);
+        v_cmp = _mm256_min_epi32(v_cmp,_mm256_set1_epi32(clip));
+        v_cmp = _mm256_max_epi32(v_cmp,_mm256_set1_epi32(- clip));
+        v_shifted = _mm256_srli_epi32(v_cmp, 24);
+        _mm256_store_si256((__m256i*)&llr_bits_2_3, v_shifted);
 
         v_abs_in_sub_x = _mm256_andnot_ps(signbits, v_sub);
         v_sub = _mm256_sub_ps(v_abs_in_sub_x, v_norm_x4);
         v_mul = _mm256_mul_ps(v_sub, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_4_5, v_round);
+        v_round = _mm256_cvtps_epi32(v_mul);
+        v_masked = _mm256_and_si256(v_round, v_mask);
+        v_cmp = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_masked = _mm256_and_si256(v_round, v_mask2);
+        v_cmp2 = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
+        v_masked = _mm256_and_si256(v_cmp, v_or);
+        v_cmp = _mm256_or_si256(v_round, v_masked);
+        v_cmp = _mm256_min_epi32(v_cmp,_mm256_set1_epi32(clip));
+        v_cmp = _mm256_max_epi32(v_cmp,_mm256_set1_epi32(- clip));
+        v_shifted = _mm256_srli_epi32(v_cmp, 24);
+        _mm256_store_si256((__m256i*)&llr_bits_4_5, v_shifted);
 
         v_abs_in_sub_x = _mm256_andnot_ps(signbits, v_sub);
         v_sub = _mm256_sub_ps(v_abs_in_sub_x, v_norm_x2);
         v_mul = _mm256_mul_ps(v_sub, v_precision);
-        v_round = _mm256_round_ps(v_mul ,_MM_FROUND_TO_NEAREST_INT |_MM_FROUND_NO_EXC);
-        _mm256_store_ps(llr_bits_6_7, v_round);
+        v_round = _mm256_cvtps_epi32(v_mul);
+        v_masked = _mm256_and_si256(v_round, v_mask);
+        v_cmp = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_masked = _mm256_and_si256(v_round, v_mask2);
+        v_cmp2 = _mm256_cmpeq_epi32(v_masked,_mm256_set1_epi32(0));
+        v_cmp = _mm256_andnot_si256(v_cmp2, v_cmp);
+        v_masked = _mm256_and_si256(v_cmp, v_or);
+        v_cmp = _mm256_or_si256(v_round, v_masked);
+        v_cmp = _mm256_min_epi32(v_cmp,_mm256_set1_epi32(clip));
+        v_cmp = _mm256_max_epi32(v_cmp,_mm256_set1_epi32(- clip));
+        v_shifted = _mm256_srli_epi32(v_cmp, 24);
+        _mm256_store_si256((__m256i*)&llr_bits_6_7, v_shifted);
 
         int n = 0;
         for(int i = 0; i < 2; ++i){
