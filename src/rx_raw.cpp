@@ -63,13 +63,13 @@ int rx_raw::get(std::string &_ser_no, std::string &_hw_ver)
         return -1;
     QFileInfo info(filename);
     QStringList list = info.baseName().split('_');
-    if(list.size() < 5)
+    if(list.size() < 2)
         return -2;
     bool sr_ok = false;
-    sample_rate = list.at(4).toLongLong(&sr_ok);
+    sample_rate = list.at(list.size()-2).toLongLong(&sr_ok);
     if(!sr_ok)
         return -3;
-    const auto fmt_str = list.at(5);
+    const auto fmt_str = list.at(list.size()-1);
     if(fmt_str == "8")
     {
         bytes = 1;
