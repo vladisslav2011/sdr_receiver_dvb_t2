@@ -695,99 +695,16 @@ void llr_demapper::qam256(int _plp_id, l1_postsignalling &_l1_post, int _len_in,
     for(int i = 0; i < len_in; ++i) {
         complex s, e;
         in = _in[i];
-        if(in.real() > 0){
-            if(in.real() > norm_256_x8){
-                if(in.real() > norm_256_x12){
-                    if(in.real() > norm_256_x14) s.real(norm_256_x15);
-                    else s.real(norm_256_x13);
-                }
-                else{
-                    if(in.real() > norm_256_x10) s.real(norm_256_x11);
-                    else s.real(norm_256_x9);
-                }
-            }
-            else{
-                if(in.real() > norm_256_x4){
-                    if(in.real() > norm_256_x6) s.real(norm_256_x7);
-                    else s.real(norm_256_x5);
-                }
-                else{
-                    if(in.real() > norm_256_x2) s.real(norm_256_x3);
-                    else s.real(norm_256_x1);
-                }
-            }
-        }
-        else {
-            if(in.real() < -norm_256_x8){
-                if(in.real() < -norm_256_x12){
-                    if(in.real() < -norm_256_x14) s.real(-norm_256_x15);
-                    else s.real(-norm_256_x13);
-                }
-                else{
-                    if(in.real() < -norm_256_x10) s.real(-norm_256_x11);
-                    else s.real(-norm_256_x9);
-                }
-            }
-            else{
-                if(in.real() < -norm_256_x4){
-                    if(in.real() < -norm_256_x6) s.real(-norm_256_x7);
-                    else s.real(-norm_256_x5);
-                }
-                else{
-                    if(in.real() < -norm_256_x2) s.real(-norm_256_x3);
-                    else s.real(-norm_256_x1);
-                }
-            }
-        }
-        if(in.imag() > 0) {
-            if(in.imag() > norm_256_x8){
-                if(in.imag() > norm_256_x12){
-                    if(in.imag() > norm_256_x14) s.imag(norm_256_x15);
-                    else s.imag(norm_256_x13);
-                }
-                else{
-                    if(in.imag() > norm_256_x10) s.imag(norm_256_x11);
-                    else s.imag(norm_256_x9);
-                }
-            }
-            else{
-                if(in.imag() > norm_256_x4){
-                    if(in.imag() > norm_256_x6) s.imag(norm_256_x7);
-                    else s.imag(norm_256_x5);
-                }
-                else{
-                    if(in.imag() > norm_256_x2) s.imag(norm_256_x3);
-                    else s.imag(norm_256_x1);
-                }
-            }
-        }
-        else {
-            if(in.imag() < -norm_256_x8){
-                if(in.imag() < -norm_256_x12){
-                    if(in.imag() < -norm_256_x14) s.imag(-norm_256_x15);
-                    else s.imag(-norm_256_x13);
-                }
-                else{
-                    if(in.imag() < -norm_256_x10) s.imag(-norm_256_x11);
-                    else s.imag(-norm_256_x9);
-                }
-            }
-            else{
-                if(in.imag() < -norm_256_x4){
-                    if(in.imag() < -norm_256_x6) s.imag(-norm_256_x7);
-                    else s.imag(-norm_256_x5);
-                }
-                else{
-                    if(in.imag() < -norm_256_x2) s.imag(-norm_256_x3);
-                    else s.imag(-norm_256_x1);
-                }
-            }
-        }
-        e = in - s;
-        sum_s += std::norm(s);
-        sum_e += std::norm(e);
+        float si=(in.real()<0.f)?-1.f:1.f;
+        float sq=(in.imag()<0.f)?-1.f:1.f;
+        float ii=std::floor(in.real()*si*(1.f/norm_256_x2));
+        float iq=std::floor(in.imag()*sq*(1.f/norm_256_x2));
+        float fi=(std::min(7.f,ii)*norm_256_x2+norm_256_x1)*si;
+        float fq=(std::min(7.f,iq)*norm_256_x2+norm_256_x1)*sq;
+        sum_s += std::norm(complex(fi,fq));
+        sum_e += std::norm(in-complex(fi,fq));
     }
-    snr = 20.0f * std::log10(sum_s / sum_e);
+    snr = 10.0f * std::log10(sum_s / sum_e);
     snr_f += (snr - snr_f) * SNR_ALFA;
     emit signal_noise_ratio(snr_f);
     //soft demap
