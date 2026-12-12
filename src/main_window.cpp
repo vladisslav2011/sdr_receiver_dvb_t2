@@ -619,3 +619,27 @@ void main_window::on_checkBox_biastee_toggled(bool checked)
         ptr_dev->set_biastee(checked);
 }
 //------------------------------------------------------------------------------------------------
+void main_window::on_scalingSpinBox_valueChanged(int arg1)
+{
+    if(!dvbt2)
+        return;
+    if(!dvbt2->deinterleaver)
+        return;
+    if(!dvbt2->deinterleaver->qam)
+        return;
+    std::cout<<"on_scalingSpinBox_valueChanged:"<<arg1<<"\n";
+    dvbt2->deinterleaver->qam->setScaling(float(arg1));
+}
+//------------------------------------------------------------------------------------------------
+void main_window::on_clipSpinBox_valueChanged(int arg1)
+{
+    if(!dvbt2)
+        return;
+    if(!dvbt2->deinterleaver)
+        return;
+    if(!dvbt2->deinterleaver->qam)
+        return;
+    std::cout<<"on_scalingSpinBox_valueChanged:"<<arg1<<"\n";
+    dvbt2->deinterleaver->qam->setClip(arg1);
+}
+//------------------------------------------------------------------------------------------------

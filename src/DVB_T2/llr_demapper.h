@@ -49,6 +49,8 @@ public slots:
                  int _plp_id, l1_postsignalling _l1_post);
     void stop();
     void ldpc_frame_finished();
+    void setScaling(float value);
+    void setClip(int value);
 
 private:
     QWaitCondition* signal_in;
@@ -62,6 +64,8 @@ private:
     bool swap_buffer_start = true;
     bool swap_buffer = true;
     bool written = false;
+    float scaling = 32.f;
+    int32_t clip = 8<<24;
     int blocks{0};
     int nqueued_frames{0};
     float snr_f{0.f};

@@ -111,12 +111,14 @@ private slots:
     void on_checkBox_biastee_toggled(bool checked);
 
     void on_check_box_agc_stateChanged(int arg1);
+    void on_scalingSpinBox_valueChanged(int arg1);
+    void on_clipSpinBox_valueChanged(int arg1);
 
 private:
     Ui::main_window *ui;
 
     id_device_t id_device;
-    dvbt2_demodulator* dvbt2;
+    dvbt2_demodulator* dvbt2 = nullptr;
     QThread* thread = nullptr;
     rx_interface* ptr_dev = nullptr;
     bool enable_gain_updates{false};

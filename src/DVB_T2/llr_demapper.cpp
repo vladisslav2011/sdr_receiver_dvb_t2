@@ -93,6 +93,16 @@ void llr_demapper::ldpc_frame_finished()
         printf("llr_demapper::nqueued_frames=%d\n",nqueued_frames);
 }
 //------------------------------------------------------------------------------------------
+void llr_demapper::setScaling(float value)
+{
+    scaling = value;
+}
+//------------------------------------------------------------------------------------------
+void llr_demapper::setClip(int value)
+{
+    clip = value<<24;
+}
+//------------------------------------------------------------------------------------------
 void llr_demapper::address_generator(int _column, int _row, int* _address, const int* _tc,
                                      const int* _demux)
 {
@@ -519,10 +529,9 @@ void llr_demapper::qam64(int _plp_id, l1_postsignalling &_l1_post, int _len_in, 
     __m256i v_round, v_mask, v_cmp, v_or, v_masked, v_shifted;
     __m256i v_mask2,v_cmp2;
     //precision = float(0x08000000) * NORM_FACTOR_QAM64 * sum_s / sum_e;
-    precision = float(64*0x01000000);
+    precision = double(0x01000000)*scaling;
     //std::cout<<"64QAM SNR="<<snr<<" p="<<precision<<" d="<<(sum_s / sum_e)<<"\n";
-    std::cout<<"64QAM SNR="<<snr<<" p="<<(8.f* NORM_FACTOR_QAM64 * sum_s / sum_e)<<" d="<<(sum_s / sum_e)<<"\n";
-    constexpr int32_t clip = 0x08000000;
+    //std::cout<<"64QAM SNR="<<snr<<" p="<<scaling<<" d="<<(sum_s / sum_e)<<"\n";
     v_precision = _mm256_set1_ps(precision);
     v_norm_x4 = _mm256_set1_ps(norm_64_x4);
     v_norm_x2 = _mm256_set1_ps(norm_64_x2);
@@ -719,7 +728,7 @@ void llr_demapper::qam256(int _plp_id, l1_postsignalling &_l1_post, int _len_in,
     __m256 v_in, v_mul, v_sub, v_abs_in, v_abs_in_sub_x;
     __m256i v_round, v_mask, v_cmp, v_or, v_masked, v_shifted;
     __m256i v_mask2,v_cmp2;
-    precision = float(64*0x01000000);
+    precision = double(0x01000000)*scaling;
     v_precision = _mm256_set1_ps(precision);
     v_norm_x8 = _mm256_set1_ps(norm_256_x8);
     v_norm_x4 = _mm256_set1_ps(norm_256_x4);
@@ -728,7 +737,6 @@ void llr_demapper::qam256(int _plp_id, l1_postsignalling &_l1_post, int _len_in,
     v_mask = _mm256_set1_epi32(0xff000000);
     v_mask2 = _mm256_set1_epi32(0x00ffffff);
     v_or = _mm256_set1_epi32(0x01000000);
-    constexpr int32_t clip = 0x08000000;
     if(fec_type == FEC_FRAME_NORMAL) {
         fec_size = FEC_SIZE_NORMAL;
         if(code_rate == C3_5) address = address_qam256_fecnormal_3_5.data();
