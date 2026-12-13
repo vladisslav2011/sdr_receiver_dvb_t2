@@ -34,7 +34,7 @@
        </size>
       </property>
       <property name="currentIndex">
-       <number>5</number>
+       <number>0</number>
       </property>
       <widget class="QWidget" name="tab_device">
        <attribute name="title">
@@ -252,13 +252,6 @@
              </property>
             </widget>
            </item>
-           <item row="6" column="2">
-            <widget class="QCheckBox" name="checkBox_biastee">
-             <property name="text">
-              <string>enable</string>
-             </property>
-            </widget>
-           </item>
            <item row="6" column="0">
             <widget class="QLabel" name="label_biastee">
              <property name="text">
@@ -279,6 +272,9 @@
               <number>-1</number>
              </property>
             </widget>
+           </item>
+           <item row="6" column="2">
+            <widget class="QComboBox" name="comboBoxAnt"/>
            </item>
           </layout>
          </widget>

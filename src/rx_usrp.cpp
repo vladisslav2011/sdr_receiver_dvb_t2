@@ -78,19 +78,32 @@ int rx_usrp::get(std::string &_ser_no, std::string &_hw_ver)
 int rx_usrp::hw_init(uint32_t _rf_frequency, int _gain_db)
 {
     (void) _rf_frequency;
-    (void) _gain_db;
+    gain = _gain_db;
     int ret = 0;
     sample_rate = 9000000.0f;
     uhd::device_addr_t device_addr{"uhd,num_recv_frames=128"};
     _dev = uhd::usrp::multi_usrp::make(device_addr);
-    _dev->set_rx_subdev_spec(std::string("A:B"),chan);
-    _dev->set_rx_rate(sample_rate, chan);
-    _dev->set_rx_freq(uhd::tune_request_t(rf_frequency),chan);
-
-    _dev->set_rx_bandwidth(9000000, chan);
-    _dev->set_rx_agc(false, chan);
 
     return ret;
+}
+//-------------------------------------------------------------------------------------------
+const std::vector<std::string> rx_usrp::get_antennas()
+{
+    return {"A RX/TX","A RX2","B RX/TX","B RX2"};
+}
+//-------------------------------------------------------------------------------------------
+void rx_usrp::set_antenna(const int state)
+{
+    if(!_dev)
+        return;
+    if(state&(1<<1))
+        _dev->set_rx_subdev_spec(std::string("A:B"),chan);
+    else
+        _dev->set_rx_subdev_spec(std::string("A:A"),chan);
+    if(state&(1<<0))
+        _dev->set_rx_antenna(std::string("RX2"),chan);
+    else
+        _dev->set_rx_antenna(std::string("TX/RX"),chan);
 }
 //-------------------------------------------------------------------------------------------
 int rx_usrp::hw_set_frequency()
@@ -105,17 +118,18 @@ void rx_usrp::on_frequency_changed()
 //-------------------------------------------------------------------------------------------
 int rx_usrp::hw_set_gain()
 {
-    _dev->set_rx_dc_offset(1, chan);
+//    _dev->set_rx_dc_offset(1, chan);
+//    _dev->set_rx_iq_balance(0, chan);
     _dev->set_rx_gain(gain, chan);
-    fprintf(stderr,"rx_usrp::hw_set_gain\n");
+    fprintf(stderr,"rx_usrp::hw_set_gain %d\n",gain);
     return 0;
 }
 //-------------------------------------------------------------------------------------------
 void rx_usrp::on_gain_changed()
 {
-    fprintf(stderr,"rx_usrp::on_gain_changed\n");
-    _dev->set_rx_dc_offset(0, chan);
-    _dev->set_rx_iq_balance(0, chan);
+    fprintf(stderr,"rx_usrp::on_gain_changed %d\n",gain);
+//    _dev->set_rx_dc_offset(0, chan);
+//    _dev->set_rx_iq_balance(0, chan);
 }
 //----------------------------------------------------------------------------------------------------------------------------
 void rx_usrp::update_gain_frequency_direct()
@@ -145,6 +159,14 @@ void rx_usrp::rx_execute(void *in_ptr, int nsamples)
 int rx_usrp::hw_start()
 {
     fprintf(stderr,"rx_usrp::hw_start\n");
+    _dev->set_rx_rate(sample_rate, chan);
+    _dev->set_rx_freq(uhd::tune_request_t(rf_frequency),chan);
+
+    _dev->set_rx_bandwidth(9000000, chan);
+    _dev->set_rx_dc_offset(0, chan);
+    _dev->set_rx_iq_balance(0, chan);
+    _dev->set_rx_agc(false, chan);
+    _dev->set_rx_gain(gain, chan);
     uhd::stream_args_t stream_args("sc16","sc16");
     int ret = 0;
     try{

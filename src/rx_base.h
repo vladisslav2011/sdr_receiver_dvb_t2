@@ -18,7 +18,8 @@ public:
     void stop() override;
     int gain_min() override;
     int gain_max() override;
-    void set_biastee(const bool state) override;
+    const std::vector<std::string> get_antennas() override;
+    void set_antenna(const int state) override;
 
 protected:
     int GAIN_MAX = 0;

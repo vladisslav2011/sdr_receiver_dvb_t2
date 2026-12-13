@@ -104,7 +104,12 @@ int rx_airspy::hw_init(uint32_t _rf_frequency_hz, int _gain)
     return err;
 }
 //-------------------------------------------------------------------------------------------
-void rx_airspy::set_biastee(const bool state)
+const std::vector<std::string> rx_airspy::get_antennas()
+{
+    return {"Passive","Bias-tee"};
+}
+//-------------------------------------------------------------------------------------------
+void rx_airspy::set_antenna(const int state)
 {
     airspy_set_rf_bias(device, state);
 }

@@ -28,7 +28,7 @@ public:
     virtual const QString dev_name() = 0;
     virtual int gain_min() = 0;
     virtual int gain_max() = 0;
-    virtual void set_biastee(const bool state) = 0;
+    virtual const std::vector<std::string> get_antennas() = 0;
 
     dvbt2_demodulator *demodulator = nullptr;
 signals:
@@ -45,6 +45,7 @@ public slots:
     virtual void start() = 0;
     virtual void stop() = 0;
     virtual void set_gain_db(int gain) = 0;
+    virtual void set_antenna(const int state) = 0;
 
 };
 

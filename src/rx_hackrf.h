@@ -40,7 +40,8 @@ public:
     {
         return "rx_hackrf";
     }
-    void set_biastee(const bool state) override;
+    const std::vector<std::string> get_antennas() override;
+    void set_antenna(const int state) override;
 private:
     void rx_execute(void *ptr, int nsamples);
     static int callback(hackrf_transfer* transfer);

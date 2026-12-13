@@ -86,7 +86,12 @@ int rx_miri::hw_init(uint32_t _rf_frequency, int _gain_db)
     return ret;
 }
 //-------------------------------------------------------------------------------------------
-void rx_miri::set_biastee(const bool state)
+const std::vector<std::string> rx_miri::get_antennas()
+{
+    return {"Passive","Bias-tee"};
+}
+//-------------------------------------------------------------------------------------------
+void rx_miri::set_antenna(const int state)
 {
     mirisdr_set_bias( _dev, state );
 }

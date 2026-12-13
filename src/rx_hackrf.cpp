@@ -128,7 +128,12 @@ int rx_hackrf::hw_init(uint32_t _rf_frequency, int _gain_db)
     return ret;
 }
 //-------------------------------------------------------------------------------------------
-void rx_hackrf::set_biastee(const bool state)
+const std::vector<std::string> rx_hackrf::get_antennas()
+{
+    return {"Passive","Bias-tee"};
+}
+//-------------------------------------------------------------------------------------------
+void rx_hackrf::set_antenna(const int state)
 {
     if(_dev)
         hackrf_set_antenna_enable(_dev, state);

@@ -41,7 +41,8 @@ public:
     {
         return "rx_miri";
     }
-    void set_biastee(const bool state) override;
+    const std::vector<std::string> get_antennas() override;
+    void set_antenna(const int state) override;
 
 private:
     void rx_execute(void *ptr, int nsamples);

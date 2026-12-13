@@ -43,7 +43,12 @@ template<typename T>int rx_base<T>::init(uint32_t _rf_frequency_hz, int _gain)
     return ret;
 }
 //-------------------------------------------------------------------------------------------
-template<typename T>void rx_base<T>::set_biastee(const bool state)
+template<typename T>const std::vector<std::string>  rx_base<T>::get_antennas()
+{
+    return {"Default"};
+}
+//-------------------------------------------------------------------------------------------
+template<typename T>void rx_base<T>::set_antenna(const int state)
 {
     (void) state;
 }

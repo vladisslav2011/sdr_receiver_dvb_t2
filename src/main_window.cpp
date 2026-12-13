@@ -204,6 +204,11 @@ template<typename T> void main_window::open_dev()
 
     id_device = id_miri;
     ui->push_button_start->setEnabled(true);
+    std::vector<std::string> ant_list = ptr_dev->get_antennas();
+    ui->comboBoxAnt->clear();
+    for(unsigned k=0;k<ant_list.size();k++)
+        ui->comboBoxAnt->addItem(QString::fromStdString(ant_list[k]));
+    ui->comboBoxAnt->setCurrentIndex(0);
 
 }
 //---------------------------------------------------------------------------------------------------------------------------------
@@ -219,7 +224,7 @@ int main_window::start_dev()
     ui->text_log->insertPlainText("Init " + ptr_dev->dev_name() +": "  +
                                   QString::fromStdString(ptr_dev->error(err)) + "\n");
     if(err !=0) return err;
-    ptr_dev->set_biastee(ui->checkBox_biastee->isChecked());
+    ptr_dev->set_antenna(ui->comboBoxAnt->currentIndex());
     ptr_dev->demodulator->set_fir(ui->comboBoxFIR->currentIndex());
 
     thread = new QThread;
@@ -613,10 +618,10 @@ void main_window::on_push_button_ts_open_file_clicked()
     else ui->radio_button_ts_net->setChecked(false);
 }
 //------------------------------------------------------------------------------------------------
-void main_window::on_checkBox_biastee_toggled(bool checked)
+void main_window::on_comboBoxAnt_currentIndexChanged(int index)
 {
     if(ptr_dev)
-        ptr_dev->set_biastee(checked);
+        ptr_dev->set_antenna(index);
 }
 //------------------------------------------------------------------------------------------------
 void main_window::on_scalingSpinBox_valueChanged(int arg1)

@@ -43,6 +43,8 @@ public:
     {
         return "rx_usrp";
     }
+    const std::vector<std::string> get_antennas() override;
+    void set_antenna(const int state) override;
 
 private:
     void rx_execute(void *ptr, int nsamples);

@@ -25,7 +25,8 @@ public:
     {
         return "rx_airspy";
     }
-    void set_biastee(const bool state) override;
+    const std::vector<std::string> get_antennas() override;
+    void set_antenna(const int state) override;
 
 private:
     uint64_t serials[10];
